@@ -3,12 +3,17 @@
   "version": "0.0.5",
   "description": "Edit local Markdown files in Gutenberg",
   "scripts": {
-    "test": "node --test tests/markdown.test.mjs tests/daily.test.mjs && node tests/smoke.mjs && node tests/updates.mjs && node tests/selection.mjs && node tests/save-status.mjs",
+    "test": "node --test tests/markdown.test.mjs tests/daily.test.mjs tests/address.test.mjs && node tests/smoke.mjs && node tests/updates.mjs && node tests/selection.mjs && node tests/save-status.mjs",
     "start": "vite",
     "build": "vite build",
     "mac:dev": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri dev --no-dev-server",
     "mac:build": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri build --bundles app",
-    "mac:test": "PATH=\"$HOME/.cargo/bin:$PATH\" cargo test --manifest-path src-tauri/Cargo.toml --release"
+    "mac:test": "PATH=\"$HOME/.cargo/bin:$PATH\" cargo test --manifest-path src-tauri/Cargo.toml --release",
+    "space:dev": "node dev/spacepress.mjs dev",
+    "space:stop": "node dev/spacepress.mjs dev stop",
+    "space:build": "node dev/spacepress.mjs build",
+    "space:check": "sf check && node dev/spacepress.mjs build --quiet && tsc --noEmit",
+    "space:test": "node tests/space-api.mjs && node tests/space-browser.mjs"
   },
   "keywords": [],
   "author": "",
@@ -33,6 +38,7 @@
     "@wordpress/theme": "5.2.1",
     "@wordpress/ui": "0.29.1",
     "entities": "7.0.1",
+    "fflate": "0.8.2",
     "hast-util-to-html": "9.0.7",
     "mdast-util-from-markdown": "2.1.0",
     "mdast-util-frontmatter": "2.0.1",
@@ -48,6 +54,12 @@
     "vite": "8.4.4"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.1"
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "22.19.17",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "spacefast": "0.19.0",
+    "spacepress": "1.0.1",
+    "typescript": "5.9.3"
   }
 }

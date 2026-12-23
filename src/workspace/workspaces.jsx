@@ -2,6 +2,7 @@ import React from 'react';
 import { Button, Dropdown, MenuGroup, MenuItem, NavigableMenu } from '@wordpress/components';
 import { Icon } from '@wordpress/ui';
 import { check, chevronDownSmall, folder, settings } from '@wordpress/icons';
+import { space } from '../api.mjs';
 
 export function workspaceName(item, library) {
   const name = item.root.split('/').at(-1) || '/';
@@ -38,9 +39,9 @@ export function Switcher({ library, workspace, onSwitch, onManage, picking }) {
 
 export function Welcome({ library, picking, onOpen, onSwitch, onManage }) {
   return <main className="no-document welcome">
-    <h1>Open a Markdown folder</h1>
-    <p>Each folder is a workspace. Your notes stay on your Mac.</p>
-    <Button variant="primary" icon={folder} disabled={picking} onClick={onOpen}>Open folder</Button>
+    <h1>{space ? 'Create a workspace' : 'Open a Markdown folder'}</h1>
+    <p>{space ? 'Start empty or import a folder of Markdown files.' : 'Each folder is a workspace. Your notes stay on your Mac.'}</p>
+    <Button variant="primary" icon={folder} disabled={picking} onClick={onOpen}>{space ? 'New workspace' : 'Open folder'}</Button>
     {library.folders.length > 0 && <section aria-label="Saved workspaces">
       <div className="toolbar">
         <h2>Saved workspaces</h2>

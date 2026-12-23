@@ -223,6 +223,8 @@ export function editorConfig({
   };
   return {
     plugins: [api],
+    // public/ holds the SpacePress build. The Mac app doesn't ship it.
+    publicDir: false,
     server: {
       host: '127.0.0.1', port, strictPort: true, cors: false, hmr: false,
       fs: { strict: true, deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.md', '**/*.markdown', '**/.obsidian/**'] },

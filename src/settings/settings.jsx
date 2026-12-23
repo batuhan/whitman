@@ -1,10 +1,11 @@
 import React, { useContext, useState } from 'react';
 import { Button, DropdownMenu, Modal } from '@wordpress/components';
 import { useMediaQuery } from '@wordpress/compose';
-import { calendar, closeSmall, cloudDownload, cloudUpload, folder, home, keyboard, moreVertical, styles } from '@wordpress/icons';
+import { calendar, closeSmall, cloudDownload, cloudUpload, download, folder, home, keyboard, moreVertical, styles, trash } from '@wordpress/icons';
 import { isAppleOS, isKeyboardEvent, keyboardShortcut } from '@wordpress/keycodes';
 import { Badge, Icon, InputControl, KeyboardShortcutDisplay, RadioGroupControl, Stack, SwitchControl, Tabs, Text } from '@wordpress/ui';
-import { desktop } from '../api.mjs';
+import { desktop, space } from '../api.mjs';
+import Trash from './trash.jsx';
 import { AppearanceContext } from './appearance.jsx';
 import GitBackups from './backups.jsx';
 import Updates from './updates.jsx';
@@ -69,15 +70,17 @@ function Shortcuts() {
   </Stack>;
 }
 
-function Workspaces({ workspace, library, onOpen, onSwitch, onNewFolder, onMain, onForget }) {
+function Workspaces({ workspace, library, onOpen, onSwitch, onNewFolder, onMain, onForget, onLibrary }) {
+  const [error, setError] = useState('');
   return <Stack direction="column" gap="lg">
     <Stack align="center" justify="space-between" gap="md" wrap="wrap">
       <Text render={<h3 />} variant="heading-lg">Workspaces</Text>
-      <Button variant="secondary" icon={folder} onClick={onOpen}>Open folder…</Button>
+      <Button variant="secondary" icon={folder} onClick={onOpen}>{space ? 'New workspace…' : 'Open folder…'}</Button>
     </Stack>
+    {error && <span className="settings-error" role="alert">{error}</span>}
     <Text>{library ? 'The main workspace opens when Whitman starts.' : 'Saved workspaces are available in the Mac app.'}</Text>
     {!library && workspace.name && <Text className="workspace-path">{workspace.prefix}</Text>}
-    {library && !library.folders.length && <Text>Open a folder to add your first workspace.</Text>}
+    {library && !library.folders.length && <Text>{space ? 'Create a workspace to start writing.' : 'Open a folder to add your first workspace.'}</Text>}
     {library?.folders.map(item => {
       const active = workspace.id === item.id;
       const main = library.main === item.id;
@@ -89,7 +92,7 @@ function Workspaces({ workspace, library, onOpen, onSwitch, onNewFolder, onMain,
             {active && <Badge intent="informational">Current</Badge>}
             {main && <Badge>Main</Badge>}
           </Stack>
-          <Text variant="body-sm" className="workspace-path">{item.root}</Text>
+          {!space && <Text variant="body-sm" className="workspace-path">{item.root}</Text>}
         </Stack>
         {!active && <Button variant="tertiary" size="compact" aria-label={'Switch to ' + name}
           onClick={() => onSwitch(item.id)}>Switch</Button>}
@@ -99,10 +102,20 @@ function Workspaces({ workspace, library, onOpen, onSwitch, onNewFolder, onMain,
           controls={[
             ...(active ? [{ title: 'New folder…', icon: folder, onClick: () => onNewFolder() }] : []),
             ...(!main ? [{ title: 'Set as main workspace', icon: home, onClick: () => onMain(item.id) }] : []),
-            { title: 'Forget workspace…', icon: closeSmall, onClick: () => onForget(item.id) },
+            ...(space ? [{ title: 'Download as ZIP', icon: download, onClick: () => {
+              setError('');
+              space.download(item.id).catch(e => setError(e.message));
+            } }] : []),
+            { title: space ? 'Move to trash…' : 'Forget workspace…', icon: closeSmall, onClick: () => onForget(item.id) },
           ]} />
       </Stack>;
     })}
+    {space && <>
+      <Trash key={library?.folders.length} label="Deleted workspaces"
+        load={async () => (await space.deletedWorkspaces()).map(({ id, name }) => ({ key: id, name }))}
+        restore={async item => onLibrary(await space.restoreWorkspace(item.key))} />
+      <Text variant="body-sm">Signed in as {space.user}. <a href={space.signOut}>Sign out</a></Text>
+    </>}
   </Stack>;
 }
 
@@ -115,7 +128,7 @@ const FolderOptions = React.memo(function FolderOptions({ directories }) {
 function DailyNotes({ workspace, onOpen, draft, setDraft, save, error, preview, revert }) {
   if (!workspace.name) return <Stack direction="column" align="start" gap="lg">
     <Text>Open a workspace to set up daily notes for that folder.</Text>
-    <Button variant="secondary" icon={folder} onClick={onOpen}>Open folder…</Button>
+    <Button variant="secondary" icon={folder} onClick={onOpen}>{space ? 'New workspace…' : 'Open folder…'}</Button>
   </Stack>;
 
   const fieldProps = {
@@ -171,7 +184,7 @@ function Appearance() {
   </Stack>;
 }
 
-export default function Settings({ onClose, daily, onDailyChange, backup, updates, onInstall, section, onSectionChange, ...props }) {
+export default function Settings({ onClose, onRestored, daily, onDailyChange, backup, updates, onInstall, section, onSectionChange, ...props }) {
   const compact = useMediaQuery('(max-width: 559px)');
   const [draft, setDraft] = useState(daily);
   const [saveError, setSaveError] = useState('');
@@ -213,6 +226,19 @@ export default function Settings({ onClose, daily, onDailyChange, backup, update
               save={save} error={error} preview={preview} revert={() => save(daily)} />
             {saveError && <span role="alert" className="settings-error">{saveError}</span>}
           </>,
+        },
+        space && props.workspace.id && {
+          value: 'trash', label: 'Trash', icon: trash,
+          content: <Trash empty="Notes and folders you delete appear here."
+            load={async () => (await space.listTrash(props.workspace.id)).map(({ token, path, count, deletedAt }) => ({
+              key: token, name: path,
+              detail: 'Deleted ' + new Date(deletedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) +
+                (count > 1 ? ' · ' + count + ' items' : ''),
+            }))}
+            restore={async item => {
+              await space.restoreFile(props.workspace.id, item.key);
+              onRestored();
+            }} />,
         },
         desktop && {
           value: 'git', label: 'Git backups', icon: cloudUpload,

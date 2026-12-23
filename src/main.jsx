@@ -6,7 +6,7 @@ import { Notice, Spinner, Tabs } from '@wordpress/ui';
 import { folder, listView, plus, seen } from '@wordpress/icons';
 import {
   browserAppearance, changeWorkspace, chooseFolder, desktop, finishExit, listFolder, moveFile, onAppAction,
-  openDaily, openWebLink, readFile, remember, restoreFile, saveAppearance, setDailyMenu, trashFile, watchFolder, workspaces,
+  openDaily, openWebLink, readFile, remember, restoreFile, saveAppearance, savesWorkspaces, setDailyMenu, space, trashFile, watchFolder, workspaces,
 } from './api.mjs';
 import { dailyPath, dailySettings } from './settings/daily.mjs';
 import { AppTheme } from './settings/appearance.jsx';
@@ -15,16 +15,22 @@ import { useGitBackups } from './settings/backups.jsx';
 import { Welcome } from './workspace/workspaces.jsx';
 import Settings, { browserAction, sidebarShortcut } from './settings/settings.jsx';
 import Note from './editor/note.jsx';
+import NewWorkspace from './workspace/new-workspace.jsx';
 import FileNameDialog from './workspace/new-file.jsx';
 import FileMenu from './workspace/file-menu.jsx';
 import Sidebar from './workspace/sidebar.jsx';
 import SaveStatus from './workspace/save-status.jsx';
 import FilePalette from './palette.jsx';
 import { createLinkIndex } from './markdown/links.mjs';
+import { addressOf, findNote, findWorkspace, sessionAt } from './workspace/address.mjs';
 import './app.css';
 
 const sessionKey = 'whitman:workspace';
 const empty = { id: '', name: null, files: [], directories: [] };
+const missingNote = 'The note at this address was moved, renamed or deleted.';
+// The first address is a correction. Later ones are visits that Back returns to.
+let visited = false;
+let shown;
 const errorText = error => error.message || String(error);
 const newTab = path => ({
   id: crypto.randomUUID(), path, name: path.split('/').at(-1), controller: createRef(), status: 'Opening…',
@@ -35,7 +41,7 @@ const contains = (path, file) => file === path || (path.endsWith('/') && file?.s
 
 function initialTabs(workspace, session) {
   const paths = session?.paths.filter(path => workspace.files.includes(path)) ?? [];
-  if (!paths.length && workspace.files.length && !(desktop && session?.paths.length === 0)) {
+  if (!paths.length && workspace.files.length && !(savesWorkspaces && session?.paths.length === 0)) {
     paths.push(workspace.files.find(path => !path.includes('/')) || workspace.files[0]);
   }
   const tabs = paths.map(newTab);
@@ -58,7 +64,7 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
   const [sidebar, setSidebar] = useState(session?.sidebar ?? !mobile);
   const dailyKey = 'whitman:daily:' + initial.prefix;
   const [daily, setDaily] = useState(() => {
-    if (!desktop && initial.name) {
+    if (!savesWorkspaces && initial.name) {
       try {
         const saved = JSON.parse(localStorage.getItem(dailyKey));
         if (saved && typeof saved.enabled === 'boolean') {
@@ -67,7 +73,7 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
         }
       } catch { /* A stale browser preference must not prevent opening a workspace. */ }
     }
-    return dailySettings(initial, desktop ? session : null);
+    return dailySettings(initial, savesWorkspaces ? session : null);
   });
   const dailyEnabled = !!workspace.name && daily.enabled;
   const [folderToReveal, setFolderToReveal] = useState(null);
@@ -81,7 +87,7 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
   const navigation = useRef(0);
   const action = useRef(null);
   const busy = useRef(false);
-  const backup = useGitBackups(saved?.folders.find(item => item.id === id), {
+  const backup = useGitBackups(desktop ? saved?.folders.find(item => item.id === id) : undefined, {
     flush: flushNotes, notify, busy, changing,
   });
   const conflicted = useMemo(() => new Set(backup.status.changes
@@ -103,11 +109,41 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
     document.title = selected ? selected.name + ' – Whitman' : 'Whitman';
   }, [selected?.name]);
 
+  const address = space && addressOf(library?.folders ?? [], id, workspace.files, active);
+  useEffect(() => {
+    if (!space) return;
+    // A renamed note is the same visit. Another workspace has tabs of its own.
+    const renamed = shown && shown === selected?.id;
+    shown = selected?.id;
+    const next = new URL(address, location.origin);
+    if (next.pathname + next.search !== location.pathname + location.search) {
+      history[visited && !renamed ? 'pushState' : 'replaceState'](null, '', address);
+    }
+    visited = true;
+  }, [address]);
+  const visit = useRef(null);
+  visit.current = async () => {
+    const target = findWorkspace(library?.folders ?? [], location);
+    if (target && target.id !== id) await changeView('switch', target.id, '', location);
+    else {
+      const note = findNote(workspace.files, location);
+      if (note) return selectFile(note);
+      if (note === null) setProblem(missingNote);
+      history.replaceState(null, '', address);
+    }
+  };
+  useEffect(() => {
+    if (!space) return;
+    const onVisit = () => visit.current();
+    window.addEventListener('popstate', onVisit);
+    return () => window.removeEventListener('popstate', onVisit);
+  }, []);
+
   // Changes to save status shouldn't cause a workspace write.
   const snapshot = JSON.stringify({ paths: tabs.map(tab => tab.path), active, sidebar, daily });
   useEffect(() => {
     if (!id) return;
-    if (desktop) remember(id, JSON.parse(snapshot)).catch(e => setProblem(errorText(e)));
+    if (savesWorkspaces) remember(id, JSON.parse(snapshot)).catch(e => setProblem(errorText(e)));
     else sessionStorage.setItem(sessionKey, JSON.stringify({ id, paths: tabs.map(tab => tab.path), active }));
   }, [id, snapshot]);
 
@@ -116,7 +152,7 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
   }, [dailyEnabled]);
 
   function updateDaily(settings) {
-    if (!desktop) localStorage.setItem(dailyKey, JSON.stringify(settings));
+    if (!savesWorkspaces) localStorage.setItem(dailyKey, JSON.stringify(settings));
     setDaily(settings);
   }
 
@@ -145,8 +181,9 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
         scan = setTimeout(backup.refresh, 500);
       }
     }, e => setProblem(errorText(e)));
-    const interval = setInterval(checkFiles, 5000);
-    window.addEventListener('focus', checkFiles);
+    // A Space tells its own watcher when something changed, so nothing is read on a timer.
+    const interval = space ? undefined : setInterval(checkFiles, 5000);
+    if (!space) window.addEventListener('focus', checkFiles);
     return () => {
       latest.current++;
       stop();
@@ -306,7 +343,7 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
         tabs: [...prev.tabs, ...reopen.filter(path => !prev.tabs.some(tab => tab.path === path)).map(newTab)],
         active: focus ?? prev.active ?? reopen[0],
       }));
-    } catch (e) { setProblem(e.message + ' The item is still in .trash.'); }
+    } catch (e) { setProblem(e.message + (space ? ' The item is still in the trash.' : ' The item is still in .trash.')); }
   }
 
   function removeTabs(matches) {
@@ -346,10 +383,11 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
   }
 
   function openFolder() {
+    if (space) return setFileDialog({ type: 'workspace' });
     return changeView('open');
   }
 
-  async function changeView(intent, target) {
+  async function changeView(intent, target, warning = '', visiting) {
     if (busy.current || changing || (intent === 'switch' && target === id)) return;
     busy.current = true;
     if (intent === 'update') setFileDialog({ type: 'installing' });
@@ -364,15 +402,15 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
         return;
       }
       const pickingFolder = ['open', 'new'].includes(intent);
-      const picked = pickingFolder ? await chooseFolder() : null;
+      const picked = pickingFolder ? target ?? await chooseFolder() : null;
       if (pickingFolder && !picked) return;
       await flushNotes(true);
-      if (desktop && id) await remember(id, JSON.parse(snapshot));
+      if (savesWorkspaces && id) await remember(id, JSON.parse(snapshot));
       if (intent === 'quit') return await finishExit();
       if (intent === 'update') return await restartWithUpdate(id, target);
       const forget = intent === 'forget';
       let nextLibrary;
-      if (desktop) {
+      if (savesWorkspaces) {
         nextLibrary = forget ? await changeWorkspace(target, true) : await workspaces();
         setLibrary(nextLibrary);
         if (forget) target = nextLibrary.main;
@@ -388,9 +426,11 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
       }
       if (next.id === id) return;
       const previous = nextLibrary?.folders.find(item => item.id === next.id)?.session;
-      onReplace(next, previous, nextLibrary, '', intent === 'new');
+      const note = visiting && findNote(next.files, visiting);
+      onReplace(next, sessionAt(previous, note), nextLibrary, note === null ? missingNote : warning, intent === 'new');
     } catch (e) {
       if (intent === 'update') setFileDialog(null);
+      if (visiting) history.replaceState(null, '', address);
       setProblem(errorText(e));
     } finally { busy.current = false; setPicking(false); }
   }
@@ -489,7 +529,7 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
       </Notice.List>
       <div className="workspace">
         {id && sidebar && <Sidebar workspace={workspace} active={active} onSelect={selectFile}
-          switcher={desktop ? switcher : null}
+          switcher={savesWorkspaces ? switcher : null}
           folderToReveal={folderToReveal} onRevealed={setFolderToReveal}
           menuPath={menu?.path} onMenu={setMenu}
           onMove={(path, target) => renameFile(path, target).catch(e => setProblem(e.message))}
@@ -504,13 +544,14 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
           <p>{workspace.files.length ? 'Select a Markdown file to start editing.' : 'No Markdown files in this folder.'}</p>
           {workspace.name
             ? <Button variant="primary" icon={plus} onClick={newFile}>New Markdown file</Button>
-            : <Button variant="secondary" icon={folder} disabled={picking} onClick={openFolder}>Open folder</Button>}
+            : <Button variant="secondary" icon={folder} disabled={picking} onClick={openFolder}>{space ? 'New workspace' : 'Open folder'}</Button>}
         </main>}
       </div>
     </Tabs.Root>
     {menu && <FileMenu {...menu} workspace={workspace} onClose={() => setMenu(null)}
       onNew={directory => setFileDialog({ type: 'name', directory })} onNewFolder={newFolder}
       onRename={path => setFileDialog({ type: 'name', path })} onDelete={askDelete}
+      address={space && location.origin + addressOf(library?.folders ?? [], id, workspace.files, menu.path)}
       notify={notify} onError={setProblem} />}
     {fileDialog?.type === 'installing' && <Modal title="Updating Whitman" size="small" isDismissible={false}
       shouldCloseOnClickOutside={false} shouldCloseOnEsc={false} onRequestClose={() => {}}>
@@ -523,9 +564,15 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
       daily={daily} onDailyChange={updateDaily} backup={backup}
       onNewFolder={newFolder} onMain={setMainWorkspace}
       onForget={target => setFileDialog({ type: 'forget', target })}
-      onClose={() => setFileDialog(null)}
+      onClose={() => setFileDialog(null)} onLibrary={setLibrary} onRestored={refreshFiles}
       onOpen={() => { setFileDialog(null); openFolder(); }}
       onSwitch={target => { setFileDialog(null); switcher.onSwitch(target); }} />}
+    {fileDialog?.type === 'workspace' && <NewWorkspace onClose={() => setFileDialog(null)}
+      onCreated={({ workspace: created, skipped }) => {
+        setFileDialog(null);
+        changeView('open', created, skipped.length
+          ? 'These files weren’t imported. Each must be UTF-8 text up to 1 MiB with its own name: ' + skipped.join(', ') : '');
+      }} />}
     {fileDialog?.type === 'choose' && <Modal title="Choose a linked note" size="small" onRequestClose={() => setFileDialog(null)}>
       {fileDialog.choices.map(path => <Button key={path} variant="tertiary" className="linked-note"
         onClick={() => { setFileDialog(null); selectFile(path, { heading: fileDialog.heading }); }}>{path}</Button>)}
@@ -535,12 +582,12 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
       onCreated={openCreated} onRename={renameFile} onClose={() => setFileDialog(null)} />}
     {fileDialog?.type === 'trash' && <ConfirmDialog confirmButtonText="Move to trash"
       onConfirm={confirmDelete} onCancel={() => setFileDialog(null)}>
-      Move “{fileDialog.path}”{fileDialog.path.endsWith('/') && ' and all its contents, including hidden and non-Markdown files,'} to the .trash folder in {workspace.name}?
+      Move “{fileDialog.path}”{fileDialog.path.endsWith('/') && (space ? ' and all its contents' : ' and all its contents, including hidden and non-Markdown files,')} to the {space ? 'trash' : '.trash folder in ' + workspace.name}?
     </ConfirmDialog>}
-    {fileDialog?.type === 'forget' && <ConfirmDialog confirmButtonText="Forget workspace"
+    {fileDialog?.type === 'forget' && <ConfirmDialog confirmButtonText={space ? 'Move to trash' : 'Forget workspace'}
       onConfirm={confirmForget} onCancel={switcher.onManage}>
-      Forget {library.folders.find(item => item.id === fileDialog.target)?.root} and its saved tabs?
-      Your files will remain on disk.
+      {space ? 'Move ' : 'Forget '}{library.folders.find(item => item.id === fileDialog.target)?.root}
+      {space ? ' and its notes to the trash? You can restore it in Settings.' : ' and its saved tabs? Your files will remain on disk.'}
     </ConfirmDialog>}
     <SnackbarList className="file-snackbar" notices={notices}
       onRemove={id => setNotices(prev => prev.filter(item => item.id !== id))} />
@@ -556,7 +603,7 @@ function App() {
   const updates = useUpdates();
   const [startup, setStartup] = useState(null);
   const [error, setError] = useState('');
-  const [appearance, setAppearance] = useState(() => desktop ? { theme: 'system', topToolbar: false } : browserAppearance());
+  const [appearance, setAppearance] = useState(() => savesWorkspaces ? { theme: 'system', topToolbar: false } : browserAppearance());
 
   async function changeAppearance(next) {
     await saveAppearance(next);
@@ -566,14 +613,16 @@ function App() {
   async function start() {
     setError('');
     try {
-      if (desktop) {
+      if (savesWorkspaces) {
         const library = await workspaces();
         setAppearance({ theme: library.theme ?? 'system', topToolbar: library.topToolbar ?? false });
-        const folder = startupFolder(library);
+        const folder = (space && findWorkspace(library.folders, location)?.id) ?? startupFolder(library);
         const main = library.folders.find(item => item.id === folder);
         if (!main) return setStartup({ initial: empty, library });
         try {
-          setStartup({ initial: await listFolder(main.id), session: main.session, library });
+          const initial = await listFolder(main.id);
+          const note = space ? findNote(initial.files, location) : undefined;
+          setStartup({ initial, session: sessionAt(main.session, note), library, warning: note === null ? missingNote : '' });
         } catch (e) {
           setStartup({ initial: empty, library, warning: 'Couldn’t open ' + main.root + '. ' + errorText(e) });
         }

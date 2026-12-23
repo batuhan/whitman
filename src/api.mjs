@@ -2,6 +2,12 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 export const desktop = isTauri();
+// Set by browser/space.ts when a SpacePress site serves the editor.
+export const space = globalThis.whitmanSpace;
+// The Mac app and a Space both save workspaces, their tabs and settings.
+export const savesWorkspaces = desktop || !!space;
+export const savedStatus = space ? 'Saved' : 'Saved to disk';
+export const reloadedStatus = space ? 'Updated from another window' : 'Reloaded from disk';
 
 export async function openWebLink(url) {
   if (desktop) return invoke('open_web_link', { url });
@@ -27,6 +33,7 @@ function note(op, route, { folder, ...params }, method, body) {
 
 const { compare } = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 export async function listFolder(folder) {
+  if (space) return space.listFolder(folder);
   if (!desktop) return request('files', { folder });
   const listing = await invoke('list_folder', { folder });
   listing.files.sort(compare);
@@ -34,16 +41,18 @@ export async function listFolder(folder) {
   return listing;
 }
 
-export const createItem = (folder, path) => note('create', 'files', { folder, path }, 'POST');
-export const openDaily = (folder, path) => note('daily', 'daily', { folder, path }, 'POST');
+export const createItem = (folder, path) => space ? space.createItem(folder, path) : note('create', 'files', { folder, path }, 'POST');
+export const openDaily = (folder, path) => space ? space.openDaily(folder, path) : note('daily', 'daily', { folder, path }, 'POST');
 export const setDailyMenu = enabled => invoke('set_daily_menu', { enabled });
 export const revealFile = (folder, path) => note('reveal', 'reveal', { folder, path }, 'POST');
-export const moveFile = (folder, path, target, revision) =>
+export const moveFile = (folder, path, target, revision) => space ? space.moveFile(folder, path, target, revision) :
   note('move', 'files', { folder, path, target, revision }, 'PATCH');
-export const trashFile = (folder, path, revision) => note('trash', 'files', { folder, path, revision }, 'DELETE');
-export const restoreFile = (folder, token) => note('restore', 'restore', { folder, token }, 'POST');
-export const readFile = (folder, path) => note('read', '', { folder, path });
-export const saveFile = (folder, path, revision, text) =>
+export const trashFile = (folder, path, revision) => space ? space.trashFile(folder, path, revision) :
+  note('trash', 'files', { folder, path, revision }, 'DELETE');
+export const restoreFile = (folder, token) => space ? space.restoreFile(folder, token) :
+  note('restore', 'restore', { folder, token }, 'POST');
+export const readFile = (folder, path) => space ? space.readFile(folder, path) : note('read', '', { folder, path });
+export const saveFile = (folder, path, revision, text) => space ? space.saveFile(folder, path, revision, text) :
   note('save', '', { folder, path }, 'PUT', { revision, text });
 
 export async function chooseFolder() {
@@ -54,7 +63,7 @@ export async function chooseFolder() {
 
 export const checkUpdate = () => invoke('check_update');
 export const installUpdate = version => invoke('install_update', { version });
-export const workspaces = () => invoke('workspaces');
+export const workspaces = () => space ? space.workspaces() : invoke('workspaces');
 export const gitBackup = (folder, action) => invoke('git_backup', { folder, action });
 export function browserAppearance() {
   try {
@@ -67,18 +76,21 @@ export function browserAppearance() {
 }
 
 export async function saveAppearance({ theme, topToolbar }) {
+  if (space) return space.setAppearance(theme === 'system' ? undefined : theme, topToolbar);
   if (desktop) return invoke('set_appearance', { theme: theme === 'system' ? null : theme, topToolbar });
   localStorage.setItem('whitman:appearance', theme);
   localStorage.setItem('whitman:top-toolbar', String(topToolbar));
 }
 
-export const changeWorkspace = (folder, forget) => invoke('change_workspace', { folder, forget });
+export const changeWorkspace = (folder, forget) => space ? space.changeWorkspace(folder, forget) :
+  invoke('change_workspace', { folder, forget });
 export const finishExit = () => invoke('finish_exit');
 
 // Serialize writes so the last tab change wins even when switching or quitting immediately.
 let pending = Promise.resolve();
 export function remember(folder, session) {
-  pending = pending.catch(() => {}).then(() => invoke('remember', { folder, session }));
+  pending = pending.catch(() => {}).then(() =>
+    space ? space.remember(folder, session) : invoke('remember', { folder, session }));
   return pending;
 }
 
@@ -96,6 +108,7 @@ export function onAppAction(callback, onError) {
 }
 
 export function watchFolder(id, check, onError) {
+  if (space) return id ? space.watchFolder(id, check, onError) : () => {};
   if (!desktop) {
     const events = new EventSource('/note-api/events?folder=' + encodeURIComponent(id));
     events.onopen = events.onmessage = check;
