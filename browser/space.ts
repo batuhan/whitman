@@ -4,9 +4,9 @@ import { strToU8, zipSync } from "fflate";
 import { createClient, SpacePressError } from "../sp/_generated/client/index.ts";
 import type { Session } from "../sp/schema";
 import { readFolder } from "../src/workspace/import.mjs";
-import { whenFree } from "../src/workspace/retry.mjs";
+import { patientFetch, whenFree } from "../src/workspace/retry.mjs";
 
-const { actions } = createClient();
+const { actions } = createClient({ wordpress: true, fetch: patientFetch });
 const page = document.getElementById("whitman");
 
 // The Interactivity API manages the region the page's markup is in and can undo

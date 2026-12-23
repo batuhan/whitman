@@ -9,3 +9,14 @@ export async function whenFree(send, attempts = 8) {
     }
   }
 }
+
+// A host can refuse a burst of requests with 429 before the site sees them, so
+// sending any of them again is safe. The page's other scripts share that limit.
+export async function patientFetch(input, init) {
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(input, init);
+    if (response.status !== 429 || attempt === 5) return response;
+    const seconds = Number(response.headers.get('retry-after')) || attempt;
+    await new Promise(resolve => setTimeout(resolve, Math.min(seconds, 10) * 1000 + Math.random() * 300));
+  }
+}

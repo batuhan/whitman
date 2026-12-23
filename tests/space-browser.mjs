@@ -98,6 +98,19 @@ try {
   await status('Saved');
   console.log('PASS a draft written offline saves when the connection returns');
 
+  // A host's rate limit refuses the page's first request, then a save.
+  for (const call of ['open-library', 'save-note']) {
+    await context.route('**/' + call + '/run', route => route.fulfill({ status: 429, contentType: 'text/html', body: 'Slow down' }), { times: 1 });
+  }
+  await page.reload();
+  await canvas.locator('p', { hasText: 'Theirs offline' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' twice');
+  await expectStored('Ideas.md', 'Theirs offline twice');
+  await status('Saved');
+  assert.equal(await page.getByText('Not saved').count(), 0);
+  console.log('PASS requests refused by a rate limit are sent again');
+
   await button('File options for Ideas.md').click();
   assert.equal(await page.getByRole('menuitem', { name: /Finder|containing folder/ }).count(), 0);
   await menuItem('Delete').click();
@@ -109,7 +122,7 @@ try {
   await button('Restore Ideas.md', settings).click();
   await settings.getByText('Notes and folders you delete appear here.').waitFor();
   assert.equal(await settings.getByRole('tab', { name: /Git backups|Updates/ }).count(), 0);
-  assert.equal(await stored('Ideas.md'), 'Theirs offline\n');
+  assert.equal(await stored('Ideas.md'), 'Theirs offline twice\n');
   await settings.getByRole('tab', { name: 'Appearance' }).click();
   await settings.getByRole('radio', { name: 'Dark', exact: true }).click();
   await page.locator('html[data-theme="dark"]').waitFor();
