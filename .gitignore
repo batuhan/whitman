@@ -12,3 +12,6 @@
 /sp/_generated/frontend-styles.json
 /sp/_generated/frontend.ts
 /sp/_generated/.spacepress-*
+/.spacefast/
+/spacefast.generated.ts
+/spacepress.config.ts

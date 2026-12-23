@@ -36,7 +36,7 @@ This fork also runs in a browser as a [SpacePress](https://spacepress.dev) app. 
 
 ```sh
 npm ci
-npm run space:dev     # Local WordPress site. Open the Website address it prints.
+npm run space:dev     # Local WordPress site. Open the Website address it prints. Ctrl+C stops it.
 npm run space:check   # Build and check types
 npm run space:stop
 ```
@@ -49,9 +49,24 @@ Create a workspace, or import a folder to copy its Markdown files to the site. *
 | Follows changes from other apps | Follows changes from your other windows within about five seconds |
 | Git backups, app updates, Reveal in Finder | Not available |
 
-To publish on [Spacefast](https://spacefast.com), install its CLI and run `sf publish --target preview` in this folder. `sf.jsonc` makes it build the SpacePress app instead of the Mac app’s window.
+### Publish on Spacefast
+
+`spacefast.config.ts` holds the app and build settings. Stop `space:dev` first: while it runs there is a second, temporary config that Spacefast refuses. Run `npx sf login`, then publish a preview:
+
+```sh
+npx sf publish --target preview
+```
+
+To build on every push instead, connect the GitHub repository to the Space. Pushes to `main` publish to production, and other branches and pull requests get previews.
+
+```sh
+npx sf git connect --space <space> --provider github --repository <owner>/whitman --production-branch main
+```
+
+This syncs the code. Notes stay in the Space's database and are not written to Git.
 
 - `sp/schema.ts` and `sp/server.ts` hold the tables and functions. `browser/space.ts` connects them to the editor in `src/`.
+- `dev/spacepress.mjs` passes the `app` settings to the SpacePress compiler for local builds.
 - `sp/_generated/` is written by the build. Commit it: the browser code imports the typed client, which has to exist before the first build.
 
 To test the app, start it and run `WHITMAN_URL=<Website address> npm run space:test`. The tests create accounts and notes on that local site.

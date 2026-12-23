@@ -9,10 +9,10 @@
     "mac:dev": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri dev --no-dev-server",
     "mac:build": "PATH=\"$HOME/.cargo/bin:$PATH\" tauri build --bundles app",
     "mac:test": "PATH=\"$HOME/.cargo/bin:$PATH\" cargo test --manifest-path src-tauri/Cargo.toml --release",
-    "space:dev": "spacepress dev",
-    "space:stop": "spacepress dev stop",
-    "space:build": "spacepress build",
-    "space:check": "spacepress build --quiet && tsc --noEmit",
+    "space:dev": "node dev/spacepress.mjs dev",
+    "space:stop": "node dev/spacepress.mjs dev stop",
+    "space:build": "node dev/spacepress.mjs build",
+    "space:check": "sf check && node dev/spacepress.mjs build --quiet && tsc --noEmit",
     "space:test": "node tests/space-api.mjs && node tests/space-browser.mjs"
   },
   "keywords": [],
@@ -58,6 +58,7 @@
     "@types/node": "22.19.17",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "spacefast": "0.19.0",
     "spacepress": "1.0.1",
     "typescript": "5.9.3"
   }

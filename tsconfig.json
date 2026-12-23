@@ -12,6 +12,6 @@
     "jsxImportSource": "spacepress",
     "rootDirs": [".", "./sp/_generated/types"]
   },
-  "include": ["spacepress.config.ts", "sp", "browser"],
+  "include": ["spacefast.config.ts", "sp", "browser"],
   "exclude": ["sp/dist"]
 }

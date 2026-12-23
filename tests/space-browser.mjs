@@ -24,7 +24,10 @@ try {
   const errors = [];
   context.on('page', page => {
     page.setDefaultTimeout(12000);
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', error => {
+      // The WordPress theme animates page changes. Chromium reports each one it skips.
+      if (!/^Transition was (aborted|skipped)/.test(error.message)) errors.push(error.message);
+    });
   });
   const page = await context.newPage();
   const canvas = page.frameLocator('iframe[name="editor-canvas"]');

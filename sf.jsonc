@@ -1,5 +1,0 @@
-{
-  "$schema": "https://spacefast.com/schemas/sf.json",
-  // Vite's own build makes the Mac app's window. Publish the SpacePress app instead.
-  "build": { "buildCommand": "npm run space:build", "outputDirectory": "public" }
-}
