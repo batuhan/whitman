@@ -4,6 +4,6 @@ export {};
 
 declare module "spacepress/app" {
   interface Routes {
-    "/": { path: `/`; params: {  } };
+    "[[...path]]": { path: `${"" | `/${string}`}`; params: { path: string[] } };
   }
 }

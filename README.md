@@ -41,7 +41,7 @@ npm run space:check   # Build and check types
 npm run space:stop
 ```
 
-Create a workspace, or import a folder to copy its Markdown files to the site. **Settings → Workspaces** downloads a workspace as a ZIP of the same files. Deleted notes and workspaces can be restored from Settings.
+Every note has its own address, such as `/notes/research/ferry-timetable`, that works with reload, Back and bookmarks. Create a workspace, or import a folder to copy its Markdown files to the site. **Settings → Workspaces** downloads a workspace as a ZIP of the same files. Deleted notes and workspaces can be restored from Settings.
 
 | Mac app | SpacePress app |
 |---|---|

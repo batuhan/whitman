@@ -1,7 +1,7 @@
 import React from 'react';
 import { MenuGroup, MenuItem, NavigableMenu, Popover } from '@wordpress/components';
 import { useCopyToClipboard } from '@wordpress/compose';
-import { copy, folder, pencil, plus, trash } from '@wordpress/icons';
+import { copy, folder, link, pencil, plus, trash } from '@wordpress/icons';
 import { revealFile, space } from '../api.mjs';
 
 // A context click can target an inactive tab. Capture the file here so
@@ -18,13 +18,16 @@ export function fileMenuTrigger(path, onOpen) {
   };
 }
 
-export default function FileMenu({ workspace, path, anchor, onClose, onNew, onNewFolder, onRename, onDelete, notify, onError }) {
+export default function FileMenu({ workspace, path, anchor, onClose, onNew, onNewFolder, onRename, onDelete, address, notify, onError }) {
   const { platform, prefix } = workspace;
   const relative = path.replace(/\/$/, '');
   const fullPath = prefix + (platform === 'win32' ? relative.replaceAll('/', '\\') : relative);
   const copyRef = useCopyToClipboard(fullPath,
     () => notify('Path copied to clipboard.'),
     () => notify('Couldn’t copy the path to the clipboard.'));
+  const linkRef = useCopyToClipboard(address || '',
+    () => notify('Link copied. It opens for your account.'),
+    () => notify('Couldn’t copy the link to the clipboard.'));
   const revealLabel = platform === 'darwin' ? 'Reveal in Finder'
     : platform === 'win32' ? 'Show in File Explorer' : 'Open containing folder';
 
@@ -49,6 +52,7 @@ export default function FileMenu({ workspace, path, anchor, onClose, onNew, onNe
         <MenuItem icon={folder} onClick={() => choose(onNewFolder, directory)}>New folder</MenuItem>
       </MenuGroup>}
       {!root && <MenuGroup>
+        {address && !path.endsWith('/') && <MenuItem ref={linkRef} icon={link} onClick={onClose}>Copy link</MenuItem>}
         <MenuItem ref={copyRef} icon={copy} onClick={onClose}>Copy path</MenuItem>
         {!space && <MenuItem icon={folder} onClick={() => choose(reveal)}>{revealLabel}</MenuItem>}
       </MenuGroup>}

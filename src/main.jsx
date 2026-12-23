@@ -22,10 +22,15 @@ import Sidebar from './workspace/sidebar.jsx';
 import SaveStatus from './workspace/save-status.jsx';
 import FilePalette from './palette.jsx';
 import { createLinkIndex } from './markdown/links.mjs';
+import { addressOf, findNote, findWorkspace, sessionAt } from './workspace/address.mjs';
 import './app.css';
 
 const sessionKey = 'whitman:workspace';
 const empty = { id: '', name: null, files: [], directories: [] };
+const missingNote = 'The note at this address was moved, renamed or deleted.';
+// The first address is a correction. Later ones are visits that Back returns to.
+let visited = false;
+let shown;
 const errorText = error => error.message || String(error);
 const newTab = path => ({
   id: crypto.randomUUID(), path, name: path.split('/').at(-1), controller: createRef(), status: 'Opening…',
@@ -103,6 +108,36 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
   useEffect(() => {
     document.title = selected ? selected.name + ' – Whitman' : 'Whitman';
   }, [selected?.name]);
+
+  const address = space && addressOf(library?.folders ?? [], id, workspace.files, active);
+  useEffect(() => {
+    if (!space) return;
+    // A renamed note is the same visit. Another workspace has tabs of its own.
+    const renamed = shown && shown === selected?.id;
+    shown = selected?.id;
+    const next = new URL(address, location.origin);
+    if (next.pathname + next.search !== location.pathname + location.search) {
+      history[visited && !renamed ? 'pushState' : 'replaceState'](null, '', address);
+    }
+    visited = true;
+  }, [address]);
+  const visit = useRef(null);
+  visit.current = async () => {
+    const target = findWorkspace(library?.folders ?? [], location);
+    if (target && target.id !== id) await changeView('switch', target.id, '', location);
+    else {
+      const note = findNote(workspace.files, location);
+      if (note) return selectFile(note);
+      if (note === null) setProblem(missingNote);
+      history.replaceState(null, '', address);
+    }
+  };
+  useEffect(() => {
+    if (!space) return;
+    const onVisit = () => visit.current();
+    window.addEventListener('popstate', onVisit);
+    return () => window.removeEventListener('popstate', onVisit);
+  }, []);
 
   // Changes to save status shouldn't cause a workspace write.
   const snapshot = JSON.stringify({ paths: tabs.map(tab => tab.path), active, sidebar, daily });
@@ -352,7 +387,7 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
     return changeView('open');
   }
 
-  async function changeView(intent, target, warning = '') {
+  async function changeView(intent, target, warning = '', visiting) {
     if (busy.current || changing || (intent === 'switch' && target === id)) return;
     busy.current = true;
     if (intent === 'update') setFileDialog({ type: 'installing' });
@@ -391,9 +426,11 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
       }
       if (next.id === id) return;
       const previous = nextLibrary?.folders.find(item => item.id === next.id)?.session;
-      onReplace(next, previous, nextLibrary, warning, intent === 'new');
+      const note = visiting && findNote(next.files, visiting);
+      onReplace(next, sessionAt(previous, note), nextLibrary, note === null ? missingNote : warning, intent === 'new');
     } catch (e) {
       if (intent === 'update') setFileDialog(null);
+      if (visiting) history.replaceState(null, '', address);
       setProblem(errorText(e));
     } finally { busy.current = false; setPicking(false); }
   }
@@ -514,6 +551,7 @@ function Workspace({ initial, session, library: saved, warning, create, updates,
     {menu && <FileMenu {...menu} workspace={workspace} onClose={() => setMenu(null)}
       onNew={directory => setFileDialog({ type: 'name', directory })} onNewFolder={newFolder}
       onRename={path => setFileDialog({ type: 'name', path })} onDelete={askDelete}
+      address={space && location.origin + addressOf(library?.folders ?? [], id, workspace.files, menu.path)}
       notify={notify} onError={setProblem} />}
     {fileDialog?.type === 'installing' && <Modal title="Updating Whitman" size="small" isDismissible={false}
       shouldCloseOnClickOutside={false} shouldCloseOnEsc={false} onRequestClose={() => {}}>
@@ -578,11 +616,13 @@ function App() {
       if (savesWorkspaces) {
         const library = await workspaces();
         setAppearance({ theme: library.theme ?? 'system', topToolbar: library.topToolbar ?? false });
-        const folder = startupFolder(library);
+        const folder = (space && findWorkspace(library.folders, location)?.id) ?? startupFolder(library);
         const main = library.folders.find(item => item.id === folder);
         if (!main) return setStartup({ initial: empty, library });
         try {
-          setStartup({ initial: await listFolder(main.id), session: main.session, library });
+          const initial = await listFolder(main.id);
+          const note = space ? findNote(initial.files, location) : undefined;
+          setStartup({ initial, session: sessionAt(main.session, note), library, warning: note === null ? missingNote : '' });
         } catch (e) {
           setStartup({ initial: empty, library, warning: 'Couldn’t open ' + main.root + '. ' + errorText(e) });
         }

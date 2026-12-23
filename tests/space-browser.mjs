@@ -42,13 +42,17 @@ try {
     assert.ok((await stored(path, id)).includes(expected), await stored(path, id));
   }
 
-  await page.goto(url + '/');
+  // Signing in returns to the address that was opened.
+  await page.goto(url + '/notes/welcome');
   assert.match(page.url(), /wp-login\.php/);
+  assert.match(await page.getByRole('link', { name: 'Sign in with Spacefast' }).getAttribute('href'), /return=%2Fnotes%2Fwelcome(%2F)?$/);
   await page.locator('#user_login').fill(username);
   await page.locator('#user_pass').fill(password);
   await page.locator('#wp-submit').click();
   await canvas.locator('h1', { hasText: 'Welcome to Whitman' }).waitFor();
   assert.equal(await page.title(), 'Welcome.md – Whitman');
+  const at = path => page.waitForFunction(path => location.pathname + location.search === path, path);
+  await at('/notes/welcome');
   const intro = canvas.locator('p', { hasText: 'only you can open them' });
   await intro.click();
   await page.keyboard.press('End');
@@ -67,6 +71,19 @@ try {
   await page.keyboard.type('Draft one');
   await expectStored('Ideas.md', 'Draft one');
   await status('Saved');
+  await at('/notes/ideas');
+  await page.evaluate(() => { window.sameDocument = true; });
+  await page.goBack();
+  await at('/notes/welcome');
+  await canvas.locator('h1', { hasText: 'Welcome to Whitman' }).waitFor();
+  await page.goForward();
+  await at('/notes/ideas');
+  await canvas.locator('p', { hasText: 'Draft one' }).waitFor();
+  assert.equal(await page.evaluate(() => window.sameDocument), true);
+  await page.goto(url + '/notes/gone');
+  await page.getByText('The note at this address was moved, renamed or deleted.').first().waitFor();
+  await at('/notes/ideas');
+  console.log('PASS every note has an address that signs in, reloads and goes back');
 
   // Another window's edit appears here, and a competing draft is never overwritten.
   const { revision } = await actions.readNote({ workspace, path: 'Ideas.md' });
@@ -150,6 +167,9 @@ try {
   const imported = (await actions.listWorkspaces({})).find(item => item.name === 'Field Notes').id;
   assert.deepEqual((await actions.listNotes({ workspace: imported })).notes.map(note => note.path).sort(), ['Home.md', 'Trips/Ferry.md']);
   await canvas.getByRole('link', { name: 'Ferry' }).click();
+  await canvas.locator('h1', { hasText: 'Ferry' }).waitFor();
+  await at('/field-notes/trips/ferry');
+  await page.reload();
   await canvas.locator('h1', { hasText: 'Ferry' }).waitFor();
   await page.keyboard.press('ControlOrMeta+,');
   await button('Workspace options for Field Notes', settings).click();

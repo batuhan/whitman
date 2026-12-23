@@ -1,6 +1,8 @@
 import { Link, type PageProps } from "spacepress/app";
-import { frontend } from "../_generated/frontend";
+import { frontend } from "../../_generated/frontend";
 
+// Every note has its own address, such as /notes/research/ferry-timetable. The
+// editor finds the note (src/workspace/address.mjs), so one page answers them all.
 export const access = "authenticated";
 export const metadata = { ...frontend.whitman, title: "Whitman" };
 
