@@ -2,7 +2,7 @@ import React from 'react';
 import { MenuGroup, MenuItem, NavigableMenu, Popover } from '@wordpress/components';
 import { useCopyToClipboard } from '@wordpress/compose';
 import { copy, folder, pencil, plus, trash } from '@wordpress/icons';
-import { revealFile } from '../api.mjs';
+import { revealFile, space } from '../api.mjs';
 
 // A context click can target an inactive tab. Capture the file here so
 // opening the menu never needs to change the editor's selection.
@@ -50,7 +50,7 @@ export default function FileMenu({ workspace, path, anchor, onClose, onNew, onNe
       </MenuGroup>}
       {!root && <MenuGroup>
         <MenuItem ref={copyRef} icon={copy} onClick={onClose}>Copy path</MenuItem>
-        <MenuItem icon={folder} onClick={() => choose(reveal)}>{revealLabel}</MenuItem>
+        {!space && <MenuItem icon={folder} onClick={() => choose(reveal)}>{revealLabel}</MenuItem>}
       </MenuGroup>}
       {!root && workspace.name && <MenuGroup>
         <MenuItem icon={pencil} onClick={() => choose(onRename)}>Rename</MenuItem>

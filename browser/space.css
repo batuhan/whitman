@@ -1,0 +1,8 @@
+/* The site's WordPress theme styles body, links and headings. Whitman's own
+   values from src/app.css win here, so both color schemes work. */
+body.spacepress-app {
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--wpds-color-foreground-content-neutral);
+  background: var(--wpds-color-background-surface-neutral-strong);
+}
+body.spacepress-app .settings-modal a { color: inherit; text-decoration: underline; }

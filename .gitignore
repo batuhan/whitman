@@ -6,3 +6,9 @@
 .env
 .env.*
 *.key
+/.sp/
+/sp/dist/
+/public/
+/sp/_generated/frontend-styles.json
+/sp/_generated/frontend.ts
+/sp/_generated/.spacepress-*

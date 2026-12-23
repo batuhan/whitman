@@ -25,6 +25,37 @@ Starting with 0.0.3, Whitman checks GitHub Releases once a day while open. Use *
 - Optional Git backups commit and push Markdown changes, including deletions, while the workspace is open. Check who can read the remote before enabling backups. Whitman never pulls changes.
 - Click the cloud in the toolbar to check the current note’s local save status and see any Git changes. A red dot signals a Git issue. Open **…** for **Back up now** and other Git actions. Conflicted notes stay read-only until you resolve them in Git.
 
+## Run Whitman as a SpacePress app
+
+This fork also runs in a browser as a [SpacePress](https://spacepress.dev) app. Notes are kept as Markdown in the site's database, and each account sees only its own workspaces. The Mac app works as before.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/spacepress-dark.png">
+  <img src="docs/assets/spacepress.png" alt="Whitman in a browser, editing The morning ferry with a checklist, a quote and a table">
+</picture>
+
+```sh
+npm ci
+npm run space:dev     # Local WordPress site. Open the Website address it prints.
+npm run space:check   # Build and check types
+npm run space:stop
+```
+
+Create a workspace, or import a folder to copy its Markdown files to the site. **Settings → Workspaces** downloads a workspace as a ZIP of the same files. Deleted notes and workspaces can be restored from Settings.
+
+| Mac app | SpacePress app |
+|---|---|
+| Edits the files in your folder | Edits a copy on the site. Import and download move files in and out. |
+| Follows changes from other apps | Follows changes from your other windows within about five seconds |
+| Git backups, app updates, Reveal in Finder | Not available |
+
+To publish on [Spacefast](https://spacefast.com), install its CLI and run `sf publish --target preview` in this folder. `sf.jsonc` makes it build the SpacePress app instead of the Mac app’s window.
+
+- `sp/schema.ts` and `sp/server.ts` hold the tables and functions. `browser/space.ts` connects them to the editor in `src/`.
+- `sp/_generated/` is written by the build. Commit it: the browser code imports the typed client, which has to exist before the first build.
+
+To test the app, start it and run `WHITMAN_URL=<Website address> npm run space:test`. The tests create accounts and notes on that local site.
+
 ## Development
 
 Use Node.js 22.13+ or 24. The Mac app also requires stable Rust, Cargo, and Xcode Command Line Tools.

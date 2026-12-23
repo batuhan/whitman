@@ -3,7 +3,7 @@ import { createBlock } from '@wordpress/blocks';
 import { __experimentalConfirmDialog as ConfirmDialog } from '@wordpress/components';
 import { Notice } from '@wordpress/ui';
 import Editor from './editor.jsx';
-import { readFile, saveFile } from '../api.mjs';
+import { readFile, reloadedStatus, savedStatus, saveFile, space } from '../api.mjs';
 import { readNote, writeNote } from '../markdown/markdown.mjs';
 import { hasConflictMarkers } from '../markdown/conflicts.mjs';
 
@@ -40,7 +40,8 @@ export default function Note({ folder, tab, active, preview, onStatus, links, on
     clearTimeout(state.timer);
     setConflict(true);
     setStatus('Autosave paused');
-    setProblem('The file changed on disk while you were editing. Copy any draft text you want to keep before reloading.');
+    setProblem((space ? 'This note changed in another window' : 'The file changed on disk') +
+      ' while you were editing. Copy any draft text you want to keep before reloading.');
   }
 
   function dirty() {
@@ -81,16 +82,16 @@ export default function Note({ folder, tab, active, preview, onStatus, links, on
         state.protected = false;
         setSource(null);
         if (state.blocked || dirty()) return pause();
-        return load(data, 'Reloaded from disk');
+        return load(data, reloadedStatus);
       }
       if (state.blocked) return;
-      if (!revision) load(data, 'Saved to disk');
+      if (!revision) load(data, savedStatus);
       else if (data.revision !== revision) {
         if (dirty()) pause();
-        else load(data, 'Reloaded from disk');
+        else load(data, reloadedStatus);
       } else if (!dirty()) {
         setProblem('');
-        setStatus(current => current === 'File unavailable' ? 'Saved to disk' : current);
+        setStatus(current => current === 'File unavailable' ? savedStatus : current);
       }
     } catch (e) {
       if (!state.blocked && !state.protected && target === state.path) {
@@ -109,22 +110,29 @@ export default function Note({ folder, tab, active, preview, onStatus, links, on
     if (!dirty()) return true;
     clearTimeout(state.timer);
     const text = state.local;
+    let retry = false;
     state.saving = saveFile(folder, state.path, state.revision, text).then(result => {
       state.revision = result.revision;
       state.saved = text;
       if (!dirty() && !state.protected) {
-        setStatus('Saved to disk');
+        setStatus(savedStatus);
         setProblem('');
       }
       return true;
     }).catch(e => {
       if (e.status === 423) protect('');
       else if (e.status === 409) pause();
-      else { setStatus('Not saved'); setProblem(e.message); }
+      else {
+        setStatus('Not saved');
+        setProblem(e.message);
+        // A lost connection comes back. Keep trying without waiting for another edit.
+        if (space && (!e.status || e.status >= 500)) retry = true;
+      }
       return false;
     }).finally(() => {
       state.saving = null;
-      if (!state.blocked && !state.protected && !state.invalid && state.local !== text) scheduleSave();
+      if (retry) state.timer = setTimeout(save, 3000);
+      else if (!state.blocked && !state.protected && !state.invalid && state.local !== text) scheduleSave();
       if (state.pending) checkDisk();
     });
     return state.saving;
@@ -146,7 +154,7 @@ export default function Note({ folder, tab, active, preview, onStatus, links, on
         scheduleSave();
       } else {
         clearTimeout(state.timer);
-        setStatus('Saved to disk');
+        setStatus(savedStatus);
       }
     } catch (e) {
       clearTimeout(state.timer);
@@ -186,7 +194,7 @@ export default function Note({ folder, tab, active, preview, onStatus, links, on
 
   async function reload() {
     setConfirmReload(false);
-    try { load(await readFile(folder, path), 'Reloaded from disk'); } catch (e) { setProblem(e.message); }
+    try { load(await readFile(folder, path), reloadedStatus); } catch (e) { setProblem(e.message); }
   }
 
   return <>
@@ -198,7 +206,7 @@ export default function Note({ folder, tab, active, preview, onStatus, links, on
       </Notice.Root> : problem && <Notice.Root intent={conflict ? 'warning' : 'error'}>
         <Notice.Description>{problem}</Notice.Description>
         {conflict && <Notice.Actions>
-          <Notice.ActionButton onClick={() => setConfirmReload(true)}>Reload disk version</Notice.ActionButton>
+          <Notice.ActionButton onClick={() => setConfirmReload(true)}>{space ? 'Reload saved version' : 'Reload disk version'}</Notice.ActionButton>
         </Notice.Actions>}
       </Notice.Root>}
     </Notice.List>
@@ -206,7 +214,7 @@ export default function Note({ folder, tab, active, preview, onStatus, links, on
       confirmButtonText="Discard draft and reload"
       onCancel={() => setConfirmReload(false)}
       onConfirm={reload}
-    >Discard your unsaved changes and reload {path} from disk?</ConfirmDialog>}
+    >Discard your unsaved changes and reload {path}{!space && ' from disk'}?</ConfirmDialog>}
     {source !== null && !conflict ? <pre className="git-source">{source}</pre> :
       doc && <Editor key={doc.key} doc={doc} active={active} preview={preview || source !== null} autoFocus={tab.autoFocus && doc.key === 1}
       links={links} path={path} onNavigate={onNavigate} jump={jump} notify={notify}

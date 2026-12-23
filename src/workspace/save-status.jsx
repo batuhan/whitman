@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button, Dropdown, MenuGroup, MenuItem, NavigableMenu, VisuallyHidden } from '@wordpress/components';
 import { cloud, moreHorizontal } from '@wordpress/icons';
+import { savedStatus, space } from '../api.mjs';
 
 const labels = { modified: 'Modified', deleted: 'Deleted', added: 'Added', conflict: 'Conflict' };
 
@@ -89,7 +90,7 @@ export default function SaveStatus({ local, backup, onSelect, onSettings, onLink
   const git = !!(status.repo || status.changes || settings?.minutes);
   if (!local && !git) return null;
   const attention = (git && (issue || pending)) || local === 'Git conflict';
-  const localLabel = local === 'Saved to disk' ? 'Saved' : local === 'Git conflict' ? 'Read-only' : local;
+  const localLabel = local === savedStatus ? 'Saved' : local === 'Git conflict' ? 'Read-only' : local;
   const description = [localLabel, attention && 'Git needs attention'].filter(Boolean).join('. ');
   return <Dropdown contentClassName="save-popover" focusOnMount={true}
     popoverProps={{ placement: 'bottom-end', shift: true, offset: 6 }}
@@ -101,7 +102,7 @@ export default function SaveStatus({ local, backup, onSelect, onSettings, onLink
       <VisuallyHidden role="status">{description}</VisuallyHidden>
     </>}
     renderContent={({ onClose }) => <div className="save-details">
-      {local && <div className="status-row"><strong>Local</strong><span>{localLabel}</span></div>}
+      {local && <div className="status-row"><strong>{space ? 'Note' : 'Local'}</strong><span>{localLabel}</span></div>}
       {git && <GitStatus backup={backup} onLink={onLink}
         onSelect={path => { onClose(); onSelect(path); }}
         onSettings={() => { onClose(); onSettings(); }} />}

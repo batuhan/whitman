@@ -6,6 +6,7 @@ import { calendar, closeSmall, cloudUpload, folder, listView, page, plus, search
 import { ariaKeyShortcut, displayShortcut } from '@wordpress/keycodes';
 import { store as preferences } from '@wordpress/preferences';
 import { Tabs } from '@wordpress/ui';
+import { space } from './api.mjs';
 import { dailyPath } from './settings/daily.mjs';
 import { fileMenuTrigger } from './workspace/file-menu.jsx';
 import { workspaceName } from './workspace/workspaces.jsx';
@@ -93,7 +94,7 @@ export default function FilePalette({ workspace, tabs, active, onCloseTab, onSel
       }
 
       if (onBackup) command('backup', 'Back up now', cloudUpload, onBackup, backupKeywords);
-      command('open-folder', 'Open folder', folder, onOpen);
+      command('open-folder', space ? 'New workspace' : 'Open folder', folder, onOpen);
       if (workspace.name) {
         command('new-file', 'New Markdown file', plus, onNew, newFileKeywords);
         command('new-folder', 'New folder', folder, onNewFolder);
